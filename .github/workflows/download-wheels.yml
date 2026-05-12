@@ -1,0 +1,49 @@
+name: Download Faster-Whisper Wheels (Windows)
+
+on:
+  push:
+    paths:
+      - '.github/workflows/download-wheels.yml'   # run manually by editing this comment or use workflow_dispatch
+
+jobs:
+  build-wheels:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install pip tools
+        run: pip install pip-tools
+
+      - name: Download all wheels for Windows 11 (win_amd64)
+        run: |
+          mkdir wheelhouse
+          pip download \
+            --platform win_amd64 \
+            --python-version 3.11 \
+            --only-binary=:all: \
+            --dest wheelhouse \
+            faster-whisper nvidia-cublas-cu12 nvidia-cudnn-cu12
+
+      - name: Compress wheelhouse
+        run: |
+          zip -r wheels.zip wheelhouse/
+          split -b 50M wheels.zip wheels_chunk_
+          mkdir chunks
+          mv wheels_chunk_* chunks/
+
+      - name: Upload split chunks to Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: wheels
+          name: Wheels for Faster-Whisper (Windows)
+          files: chunks/*
+          body: |
+            Download all chunks, then reassemble with:
