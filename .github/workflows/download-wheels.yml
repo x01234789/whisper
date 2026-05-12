@@ -1,9 +1,10 @@
-name: Download Faster-Whisper Wheels (Windows)
+name: Pre-Package faster-whisper for Windows Offline Install
 
 on:
   push:
     paths:
-      - '.github/workflows/download-wheels.yml'   # run manually by editing this comment or use workflow_dispatch
+      - '.github/workflows/download-wheels.yml'
+  workflow_dispatch:  # Allows you to run this manually from GitHub's Actions tab
 
 jobs:
   build-wheels:
@@ -11,26 +12,51 @@ jobs:
     permissions:
       contents: write
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Python
+      - name: Setup Python (to run pip download)
         uses: actions/setup-python@v5
         with:
-          python-version: '3.11'
+          python-version: '3.13'  # Match your computer's Python
 
-      - name: Install pip tools
-        run: pip install pip-tools
+      - name: Create wheelhouse directory
+        run: mkdir wheelhouse
 
-      - name: Download all wheels for Windows 11 (win_amd64)
+      # Step 1: Explicitly download the correct GPU engine and NVIDIA libraries.
+      # This uses `--platform win_amd64` to ensure we get Windows-compatible wheels,
+      # and `--python-version 3.13` to match your system.
+      - name: 1. Download CUDA and CTranslate2 Base Wheels
         run: |
-          mkdir wheelhouse
           pip download \
             --platform win_amd64 \
-            --python-version 3.11 \
+            --python-version 3.13 \
             --only-binary=:all: \
             --dest wheelhouse \
-            faster-whisper nvidia-cublas-cu12 nvidia-cudnn-cu12
+            "ctranslate2>=4.6.0" nvidia-cublas-cu12 nvidia-cudnn-cu12
+
+      # Step 2: Download the faster-whisper package itself, WITHOUT its dependencies.
+      # This prevents it from overwriting our manually-pinned version from Step 1.
+      - name: 2. Download faster-whisper core
+        run: |
+          pip download \
+            --platform win_amd64 \
+            --python-version 3.13 \
+            --only-binary=:all: \
+            --dest wheelhouse \
+            --no-deps \
+            faster-whisper
+
+      # Step 3: Now download all the remaining sub-dependencies.
+      # pip will intelligently see what's already in the folder and only fetch what's missing.
+      - name: 3. Download all remaining sub-dependencies
+        run: |
+          pip download \
+            --platform win_amd64 \
+            --python-version 3.13 \
+            --only-binary=:all: \
+            --dest wheelhouse \
+            faster-whisper
 
       - name: Compress wheelhouse
         run: |
@@ -39,11 +65,13 @@ jobs:
           mkdir chunks
           mv wheels_chunk_* chunks/
 
-      - name: Upload split chunks to Release
+      - name: Upload split chunks to a Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: wheels
-          name: Wheels for Faster-Whisper (Windows)
+          name: Wheels for Faster-Whisper (Windows, Python 3.13)
           files: chunks/*
           body: |
             Download all chunks, then reassemble with:
+            ```cmd
+            copy /b wheels_chunk_* wheels.zip
