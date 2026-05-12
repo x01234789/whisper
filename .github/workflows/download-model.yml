@@ -1,0 +1,51 @@
+name: Download Faster-Whisper Medium Model
+
+on:
+  push:
+    paths:
+      - '.github/workflows/download-model.yml'
+
+jobs:
+  fetch-model:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install huggingface_hub
+        run: pip install huggingface_hub
+
+      - name: Download model from Hugging Face
+        run: |
+          python -c "
+          from huggingface_hub import snapshot_download
+          model_path = snapshot_download(
+              repo_id='Systran/faster-whisper-medium',
+              local_dir='./model',
+              local_dir_use_symlinks=False
+          )
+          print(f'Model downloaded to {model_path}')
+          "
+
+      - name: Compress and split
+        run: |
+          zip -r model.zip model/
+          split -b 50M model.zip model_chunk_
+          mkdir chunks
+          mv model_chunk_* chunks/
+
+      - name: Upload split chunks to Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: model
+          name: Faster-Whisper Medium Model
+          files: chunks/*
+          body: |
+            Download all chunks, then reassemble:
