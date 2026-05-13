@@ -1,12 +1,13 @@
-name: Download Faster-Whisper Medium Model
+name: Download & Release Large-v3-Turbo Model
 
 on:
   push:
     paths:
-      - '.github/workflows/download-model.yml'
+      - '.github/workflows/download-model-turbo.yml'
+  workflow_dispatch:  # allows manual trigger from Actions tab
 
 jobs:
-  fetch-model:
+  build-model-release:
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -17,21 +18,20 @@ jobs:
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
-          python-version: '3.11'
+          python-version: '3.11'   # just to run the download script
 
       - name: Install huggingface_hub
         run: pip install huggingface_hub
 
-      - name: Download model from Hugging Face
+      - name: Download large-v3-turbo from Hugging Face
         run: |
           python -c "
           from huggingface_hub import snapshot_download
-          model_path = snapshot_download(
-              repo_id='Systran/faster-whisper-medium',
+          snapshot_download(
+              repo_id='Systran/faster-whisper-large-v3-turbo',
               local_dir='./model',
               local_dir_use_symlinks=False
           )
-          print(f'Model downloaded to {model_path}')
           "
 
       - name: Compress and split
@@ -41,11 +41,14 @@ jobs:
           mkdir chunks
           mv model_chunk_* chunks/
 
-      - name: Upload split chunks to Release
+      - name: Upload to Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: model
-          name: Faster-Whisper Medium Model
+          tag_name: model-turbo
+          name: Faster-Whisper Large-v3-Turbo Model
           files: chunks/*
           body: |
-            Download all chunks, then reassemble:
+            ## Reassembly instructions
+            Download all chunks, then on Windows:
+            ```cmd
+            copy /b model_chunk_* model.zip
